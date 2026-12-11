@@ -35,12 +35,41 @@ jobs:
     timeout-minutes: 180
 
     steps:
-      - name: Checkout kernel (16.0) with submodules
+      - name: Checkout kernel (16.0)
         uses: actions/checkout@v4
         with:
           ref: 16.0
-          submodules: recursive
+          submodules: false
           fetch-depth: 1
+
+      - name: Fetch kernel addons (KernelSU-Next, SUSFS, AnyKernel3)
+        run: |
+          set -e
+          # The upstream tree has gitlinks but no matching .gitmodules entries,
+          # so actions/checkout cannot initialize them. Fetch them explicitly.
+          fetch_ref() {
+            url="$1"; sha="$2"; dir="$3"
+            rm -rf "$dir"
+            mkdir -p "$dir"
+            git -C "$dir" init -q
+            git -C "$dir" remote add origin "$url"
+            git -C "$dir" fetch -q --depth 1 origin "$sha"
+            git -C "$dir" checkout -q FETCH_HEAD
+          }
+          fetch_ref https://github.com/KernelSU-Next/KernelSU-Next.git \
+            81dff86d0298da936024c9702f4db01fde1f7200 KernelSU-Next
+          fetch_ref https://github.com/Kuugo2002/susfs4ksu.git \
+            2158f3c6e2c8c49a562f78890bd85efb91da096c susfs4ksu
+
+          # The pinned AnyKernel3 gitlink is no longer reachable upstream;
+          # use current AnyKernel3 master and the device script from this tree.
+          rm -rf AnyKernel3
+          git clone -q --depth 1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+          cp anykernel.sh AnyKernel3/anykernel.sh
+
+          test -f KernelSU-Next/Kconfig
+          test -f AnyKernel3/tools/ak3-core.sh
+          echo "Kernel addons ready."
 
       - name: Install build dependencies
         run: |
