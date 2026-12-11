@@ -137,10 +137,13 @@ jobs:
               exit 1
             }
           done
-          grep -q '^# CONFIG_ANDROID_PARANOID_NETWORK is not set' out/.config || {
+          # This kernel tree does not define ANDROID_PARANOID_NETWORK in Kconfig
+          # (only an #ifdef in security/commoncap.c), so it is absent from
+          # .config by default. Only fail if something explicitly turned it on.
+          if grep -q '^CONFIG_ANDROID_PARANOID_NETWORK=y' out/.config; then
             echo "::error::CONFIG_ANDROID_PARANOID_NETWORK must be disabled"
             exit 1
-          }
+          fi
           echo "All required Droidspaces options present."
 
       - name: Build kernel
