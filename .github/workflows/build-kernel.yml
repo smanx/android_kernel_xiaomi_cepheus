@@ -8,7 +8,7 @@ on:
         required: false
         default: ''
   push:
-    branches: [16.0]
+    branches: ['16.0']
     paths:
       - 'droidspaces.config'
       - '.github/workflows/build-kernel.yml'
@@ -38,7 +38,7 @@ jobs:
       - name: Checkout kernel (16.0)
         uses: actions/checkout@v4
         with:
-          ref: 16.0
+          ref: '16.0'
           submodules: false
           fetch-depth: 1
 
