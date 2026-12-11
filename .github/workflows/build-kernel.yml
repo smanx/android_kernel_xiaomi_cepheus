@@ -44,7 +44,7 @@ jobs:
 
       - name: Fetch kernel addons (KernelSU-Next, SUSFS, AnyKernel3)
         run: |
-          set -e
+          set -ex
           # The upstream tree has gitlinks but no matching .gitmodules entries,
           # so actions/checkout cannot initialize them. Fetch them explicitly.
           fetch_ref() {
@@ -67,7 +67,7 @@ jobs:
           git clone -q --depth 1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
           cp anykernel.sh AnyKernel3/anykernel.sh
 
-          test -f KernelSU-Next/Kconfig
+          test -f KernelSU-Next/kernel/Kconfig
           test -f AnyKernel3/tools/ak3-core.sh
           echo "Kernel addons ready."
 
