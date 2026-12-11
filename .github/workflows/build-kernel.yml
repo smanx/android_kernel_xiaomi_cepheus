@@ -28,6 +28,7 @@ env:
   ZIP_NAME: Droidspaces-cepheus-4.14-KSU-Next.zip
   CCACHE_DIR: /home/runner/.cache/ccache
   USE_CCACHE: 1
+  LLVM: '1'
 
 jobs:
   build:
@@ -76,7 +77,7 @@ jobs:
           set -e
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            bc ccache curl zip unzip xz-utils libssl-dev libncurses-dev \
+            bc ccache curl zip unzip xz-utils libssl-dev libncurses-dev libyaml-dev \
             gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
 
       - name: Cache AOSP clang toolchain
