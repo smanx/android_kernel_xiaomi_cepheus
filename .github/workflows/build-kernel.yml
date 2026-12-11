@@ -163,7 +163,7 @@ jobs:
             OBJCOPY=llvm-objcopy \
             OBJDUMP=llvm-objdump \
             STRIP=llvm-strip \
-            HOSTLDLIBS_dtc=-lyaml
+            HOSTLOADLIBES_dtc=-lyaml
 
           test -f out/arch/arm64/boot/Image.gz-dtb
           ls -lh out/arch/arm64/boot/Image.gz-dtb
