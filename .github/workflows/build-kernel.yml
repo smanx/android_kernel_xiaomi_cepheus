@@ -89,13 +89,21 @@ jobs:
       - name: Download AOSP clang (${{ env.CLANG_VERSION }})
         if: steps.cache-clang.outputs.cache-hit != 'true'
         run: |
-          set -e
-          mkdir -p prebuilts
+          set -ex
           URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/${CLANG_COMMIT}/${CLANG_VERSION}.tar.gz"
           echo "Downloading $URL"
           curl -L --fail --retry 3 --retry-delay 5 -o /tmp/clang.tar.gz "$URL"
-          tar -xzf /tmp/clang.tar.gz -C prebuilts
+          mkdir -p "prebuilts/${CLANG_VERSION}"
+          tar -xzf /tmp/clang.tar.gz -C "prebuilts/${CLANG_VERSION}"
           rm -f /tmp/clang.tar.gz
+          # googlesource +archive of a directory may or may not keep the
+          # directory name as the top-level entry; handle both layouts.
+          if [ ! -x "prebuilts/${CLANG_VERSION}/bin/clang" ] && \
+             [ -x "prebuilts/${CLANG_VERSION}/${CLANG_VERSION}/bin/clang" ]; then
+            mv "prebuilts/${CLANG_VERSION}/${CLANG_VERSION}"/* "prebuilts/${CLANG_VERSION}/"
+            rmdir "prebuilts/${CLANG_VERSION}/${CLANG_VERSION}"
+          fi
+          ls "prebuilts/${CLANG_VERSION}" | head
           test -x "prebuilts/${CLANG_VERSION}/bin/clang"
 
       - name: Verify clang
