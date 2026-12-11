@@ -1,0 +1,169 @@
+name: Build cepheus kernel (Droidspaces + KernelSU-Next)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag (leave empty to auto-generate)'
+        required: false
+        default: ''
+  push:
+    branches: [16.0]
+    paths:
+      - 'droidspaces.config'
+      - '.github/workflows/build-kernel.yml'
+      - 'arch/arm64/configs/**'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cepheus-kernel-build
+  cancel-in-progress: false
+
+env:
+  KERNEL_DEFCONFIG: cepheus_defconfig
+  CLANG_VERSION: clang-r416183b1
+  CLANG_COMMIT: 1c1069109f294e9ffbdc1ff8541394ab4b5d941d
+  ZIP_NAME: Droidspaces-cepheus-4.14-KSU-Next.zip
+  CCACHE_DIR: /home/runner/.cache/ccache
+  USE_CCACHE: 1
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout kernel (16.0) with submodules
+        uses: actions/checkout@v4
+        with:
+          ref: 16.0
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          set -e
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc ccache curl zip unzip xz-utils libssl-dev libncurses-dev \
+            gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+
+      - name: Cache AOSP clang toolchain
+        id: cache-clang
+        uses: actions/cache@v4
+        with:
+          path: prebuilts
+          key: aosp-clang-${{ env.CLANG_VERSION }}-${{ env.CLANG_COMMIT }}
+
+      - name: Download AOSP clang (${{ env.CLANG_VERSION }})
+        if: steps.cache-clang.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          mkdir -p prebuilts
+          URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/${CLANG_COMMIT}/${CLANG_VERSION}.tar.gz"
+          echo "Downloading $URL"
+          curl -L --fail --retry 3 --retry-delay 5 -o /tmp/clang.tar.gz "$URL"
+          tar -xzf /tmp/clang.tar.gz -C prebuilts
+          rm -f /tmp/clang.tar.gz
+          test -x "prebuilts/${CLANG_VERSION}/bin/clang"
+
+      - name: Verify clang
+        run: |
+          set -e
+          export PATH="$GITHUB_WORKSPACE/prebuilts/${CLANG_VERSION}/bin:$PATH"
+          clang --version
+          which aarch64-linux-gnu-as
+
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-cepheus-${{ hashFiles('droidspaces.config', 'arch/arm64/configs/cepheus_defconfig') }}
+          restore-keys: ccache-cepheus-
+
+      - name: Generate .config (defconfig + Droidspaces fragment)
+        run: |
+          set -e
+          make ARCH=arm64 O=out "$KERNEL_DEFCONFIG"
+          scripts/kconfig/merge_config.sh -m -O out out/.config droidspaces.config
+          make ARCH=arm64 O=out olddefconfig
+
+          echo "----- Droidspaces config check -----"
+          for c in \
+            SYSVIPC POSIX_MQUEUE NAMESPACES PID_NS UTS_NS IPC_NS USER_NS \
+            SECCOMP SECCOMP_FILTER CGROUPS MEMCG CFS_BANDWIDTH CGROUP_PIDS \
+            CPUSETS DEVTMPFS OVERLAY_FS NET_NS VETH BRIDGE USER_NS; do
+            grep -q "CONFIG_${c}=y" out/.config || {
+              echo "::error::Missing CONFIG_${c}=y in out/.config"
+              exit 1
+            }
+          done
+          grep -q '^# CONFIG_ANDROID_PARANOID_NETWORK is not set' out/.config || {
+            echo "::error::CONFIG_ANDROID_PARANOID_NETWORK must be disabled"
+            exit 1
+          }
+          echo "All required Droidspaces options present."
+
+      - name: Build kernel
+        run: |
+          set -e
+          export PATH="$GITHUB_WORKSPACE/prebuilts/${CLANG_VERSION}/bin:$PATH"
+          make -j"$(nproc)" \
+            O=out \
+            ARCH=arm64 \
+            CC=clang \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            AR=llvm-ar \
+            LD=ld.lld \
+            NM=llvm-nm \
+            OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump \
+            STRIP=llvm-strip
+
+          test -f out/arch/arm64/boot/Image.gz-dtb
+          ls -lh out/arch/arm64/boot/Image.gz-dtb
+
+      - name: Package AnyKernel3 flashable zip
+        run: |
+          set -e
+          test -f AnyKernel3/anykernel.sh
+          mkdir -p artifacts
+          rm -f AnyKernel3/Image.gz-dtb AnyKernel3/*.zip
+          cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/
+          (
+            cd AnyKernel3
+            zip -r9 "$GITHUB_WORKSPACE/artifacts/${ZIP_NAME}" . \
+              -x 'README*' '*.zip' '.git*'
+          )
+          ls -lh artifacts/
+          sha256sum "artifacts/${ZIP_NAME}" | tee artifacts/SHA256SUMS.txt
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cepheus-droidspaces-kernel
+          path: artifacts/
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.release_tag || format('cepheus-droidspaces-{0}', github.run_number) }}
+          name: cepheus 4.14 Droidspaces + KernelSU-Next (run ${{ github.run_number }})
+          body: |
+            Kernel for Xiaomi Mi 9 (cepheus) on crDroid 12 / Android 16.
+
+            - Base: `crdroidandroid/android_kernel_xiaomi_cepheus` @ `16.0` (4.14.x, non-GKI)
+            - Extras: Droidspaces kernel options (`droidspaces.config`), KernelSU-Next + SUSFS from upstream
+            - Packaging: AnyKernel3 (flash in OFOX recovery, do NOT wipe)
+            - Distro note: use a distribution with systemd <= 257 on 4.14 unless you add droidspaces-backports patches.
+
+            Verify after boot: Settings -> Requirements -> Check Requirements in the Droidspaces app.
+          files: |
+            artifacts/*.zip
+            artifacts/SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
