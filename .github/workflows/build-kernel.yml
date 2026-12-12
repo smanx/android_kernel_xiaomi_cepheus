@@ -152,30 +152,42 @@ jobs:
         run: |
           set -e
           export PATH="$GITHUB_WORKSPACE/prebuilts/${CLANG_VERSION}/bin:$PATH"
-          make -j"$(nproc)" \
-            O=out \
-            ARCH=arm64 \
-            CC=clang \
-            CLANG_TRIPLE=aarch64-linux-gnu- \
-            CROSS_COMPILE=aarch64-linux-gnu- \
-            AR=llvm-ar \
-            LD=ld.lld \
-            NM=llvm-nm \
-            OBJCOPY=llvm-objcopy \
-            OBJDUMP=llvm-objdump \
-            STRIP=llvm-strip \
-            HOSTLOADLIBES_dtc=-lyaml
+          kmake() {
+            make -j"$(nproc)" \
+              O=out \
+              ARCH=arm64 \
+              CC=clang \
+              CLANG_TRIPLE=aarch64-linux-gnu- \
+              CROSS_COMPILE=aarch64-linux-gnu- \
+              AR=llvm-ar \
+              LD=ld.lld \
+              NM=llvm-nm \
+              OBJCOPY=llvm-objcopy \
+              OBJDUMP=llvm-objdump \
+              STRIP=llvm-strip \
+              HOSTLOADLIBES_dtc=-lyaml \
+              "$@"
+          }
+          # This kernel evaluates DTB_OBJS with $(shell find ...) at parse time.
+          # Build dtbs in a first pass so the second pass actually appends them.
+          kmake dtbs
+          kmake Image-dtb
 
-          test -f out/arch/arm64/boot/Image.gz-dtb
-          ls -lh out/arch/arm64/boot/Image.gz-dtb
+          test -f out/arch/arm64/boot/Image-dtb
+          echo -n "Kernel header: "
+          head -c 16 out/arch/arm64/boot/Image-dtb
+          echo
+          test "$(head -c 16 out/arch/arm64/boot/Image-dtb)" = "UNCOMPRESSED_IMG"
+          ls -lh out/arch/arm64/boot/Image-dtb
 
       - name: Package AnyKernel3 flashable zip
         run: |
           set -e
           test -f AnyKernel3/anykernel.sh
           mkdir -p artifacts
-          rm -f AnyKernel3/Image.gz-dtb AnyKernel3/*.zip
-          cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/
+          rm -f AnyKernel3/Image-dtb AnyKernel3/*.zip
+          cp out/arch/arm64/boot/Image-dtb AnyKernel3/
+          test "$(head -c 16 AnyKernel3/Image-dtb)" = "UNCOMPRESSED_IMG"
           (
             cd AnyKernel3
             zip -r9 "$GITHUB_WORKSPACE/artifacts/${ZIP_NAME}" . \
