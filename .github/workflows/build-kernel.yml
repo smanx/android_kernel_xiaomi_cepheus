@@ -11,6 +11,7 @@ on:
     branches: ['16.0']
     paths:
       - 'droidspaces.config'
+      - 'anykernel.sh'
       - '.github/workflows/build-kernel.yml'
       - 'arch/arm64/configs/**'
 
