@@ -12,6 +12,7 @@ on:
     paths:
       - 'droidspaces.config'
       - 'anykernel.sh'
+      - 'patches/**'
       - '.github/workflows/build-kernel.yml'
       - 'arch/arm64/configs/**'
 
