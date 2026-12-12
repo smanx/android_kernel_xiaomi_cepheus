@@ -178,6 +178,19 @@ jobs:
           head -c 16 out/arch/arm64/boot/Image-dtb
           echo
           test "$(head -c 16 out/arch/arm64/boot/Image-dtb)" = "UNCOMPRESSED_IMG"
+
+          # The Makefile's DTB_OBJS uses $(shell find $(obj)/dts) against the
+          # source tree, so with O=out no DTBs get appended. Do it manually.
+          find out/arch/arm64/boot/dts -name '*.dtb' -type f | sort | while read -r f; do
+            cat "$f" >> out/arch/arm64/boot/Image-dtb
+          done
+          python3 - <<'PY'
+          d = open('out/arch/arm64/boot/Image-dtb', 'rb').read()
+          assert d[:16] == b'UNCOMPRESSED_IMG', 'missing UNCOMPRESSED_IMG header'
+          n = d.count(bytes.fromhex('d00dfeed'))
+          assert n > 0, 'no DTB appended to Image-dtb'
+          print('Image-dtb size:', len(d), 'DTB count:', n)
+          PY
           ls -lh out/arch/arm64/boot/Image-dtb
 
       - name: Package AnyKernel3 flashable zip
