@@ -30,6 +30,8 @@ env:
   CCACHE_DIR: /home/runner/.cache/ccache
   USE_CCACHE: 1
   LLVM: '1'
+  KSU_VERSION: '33129'
+  KSU_VERSION_TAG: 'v3.2.0-legacy'
 
 jobs:
   build:
@@ -58,8 +60,9 @@ jobs:
             git -C "$dir" fetch -q --depth 1 origin "$sha"
             git -C "$dir" checkout -q FETCH_HEAD
           }
+          # KernelSU-Next v3.2.0-legacy, to match the v3.2.0 (33129) manager.
           fetch_ref https://github.com/KernelSU-Next/KernelSU-Next.git \
-            81dff86d0298da936024c9702f4db01fde1f7200 KernelSU-Next
+            9b08e88862000d5c50fb2e43a5b75123cf472e54 KernelSU-Next
           fetch_ref https://github.com/Kuugo2002/susfs4ksu.git \
             2158f3c6e2c8c49a562f78890bd85efb91da096c susfs4ksu
 
@@ -166,6 +169,8 @@ jobs:
               OBJDUMP=llvm-objdump \
               STRIP=llvm-strip \
               HOSTLOADLIBES_dtc=-lyaml \
+              KSU_VERSION="$KSU_VERSION" \
+              KSU_VERSION_TAG="$KSU_VERSION_TAG" \
               "$@"
           }
           # This CAF kernel does not build DTBs with `make dtbs`; we ship the
