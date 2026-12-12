@@ -168,9 +168,8 @@ jobs:
               HOSTLOADLIBES_dtc=-lyaml \
               "$@"
           }
-          # This kernel evaluates DTB_OBJS with $(shell find ...) at parse time.
-          # Build dtbs in a first pass so the second pass actually appends them.
-          kmake dtbs
+          # This CAF kernel does not build DTBs with `make dtbs`; we ship the
+          # exact four DTBs used by the stock crDroid boot.img in dtbs/.
           kmake Image-dtb
 
           test -f out/arch/arm64/boot/Image-dtb
@@ -179,9 +178,12 @@ jobs:
           echo
           test "$(head -c 16 out/arch/arm64/boot/Image-dtb)" = "UNCOMPRESSED_IMG"
 
-          # The Makefile's DTB_OBJS uses $(shell find $(obj)/dts) against the
-          # source tree, so with O=out no DTBs get appended. Do it manually.
-          find out/arch/arm64/boot/dts -name '*.dtb' -type f | sort | while read -r f; do
+          # Append stock DTBs in the same order as the ROM boot.img.
+          for f in \
+            dtbs/sm8150-v2.dtb \
+            dtbs/sm8150.dtb \
+            dtbs/sm8150p-v2.dtb \
+            dtbs/sm8150p.dtb; do
             cat "$f" >> out/arch/arm64/boot/Image-dtb
           done
           python3 - <<'PY'
