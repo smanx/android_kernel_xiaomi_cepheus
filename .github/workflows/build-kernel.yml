@@ -236,14 +236,61 @@ jobs:
           tag_name: ${{ github.event.inputs.release_tag || format('cepheus-droidspaces-{0}', github.run_number) }}
           name: cepheus 4.14 Droidspaces + KernelSU-Next (run ${{ github.run_number }})
           body: |
-            Kernel for Xiaomi Mi 9 (cepheus) on crDroid 12 / Android 16.
+            ## 适用设备 / Target device
 
-            - Base: `crdroidandroid/android_kernel_xiaomi_cepheus` @ `16.0` (4.14.x, non-GKI)
-            - Extras: Droidspaces kernel options (`droidspaces.config`), KernelSU-Next + SUSFS from upstream
-            - Packaging: AnyKernel3 (flash in OFOX recovery, do NOT wipe)
-            - Distro note: use a distribution with systemd <= 257 on 4.14 unless you add droidspaces-backports patches.
+            - 设备：Xiaomi Mi 9（代号 **cepheus**，SM8150 / SD855，A-only，只有 `boot` 分区）
+            - 系统：**crDroid 12（Android 16）**，v12.14，构建日期 2026-11-22
+            - 内核：**Linux 4.14.354**（openela LTS 合并），**non-GKI**
+            - 内核源码：`crdroidandroid/android_kernel_xiaomi_cepheus` 分支 `16.0`（fork 自 raystef66/kernel_xiaomi_cepheus）
 
-            Verify after boot: Settings -> Requirements -> Check Requirements in the Droidspaces app.
+            ## 编译环境 / Build
+
+            - 工具链：AOSP **clang-r416183b1**（Android 12 自带 clang 12.0.7），`LLVM=1`、`ld.lld`、LLVM binutils
+            - 启用 ccache 缓存；CI 为 ubuntu-22.04，2 核 runner
+            - 内核 config：原版 `cepheus_defconfig` + `droidspaces.config` 片段合并
+            - 版本号锁定：`KSU_VERSION=33129` / tag `v3.2.0-legacy`
+
+            ## 已加入的功能 / Features
+
+            - **Droidspaces 容器所需的内核选项**（按 Droidspaces 官方 Kernel Configuration 文档）：
+              - namespace：`CONFIG_NAMESPACES` / `PID_NS` / `UTS_NS` / `IPC_NS` / `USER_NS` / `NET_NS`
+              - IPC：`CONFIG_SYSVIPC` / `POSIX_MQUEUE`
+              - seccomp：`CONFIG_SECCOMP` / `SECCOMP_FILTER`
+              - cgroup：`CGROUPS` / `CGROUP_DEVICE` / `CGROUP_SCHED` / `MEMCG` / `CFS_BANDWIDTH` / `CGROUP_PIDS` / `CPUSETS` / `CPUACCT`
+              - 文件系统：`DEVTMPFS` / `OVERLAY_FS` / `TMPFS_POSIX_ACL` / `TMPFS_XATTR` / `FW_LOADER*`
+              - 网络隔离：`VETH` / `BRIDGE` / `BRIDGE_NETFILTER` / `NF_CONNTRACK` / `IPTABLES` / `NF_TABLES` / `NF_NAT` / `MASQUERADE` / `MACVLAN`
+              - IPv6 NAT（NAT66）与 UFW / Fail2Ban 所需 netfilter match
+              - 关闭 `CONFIG_ANDROID_PARANOID_NETWORK`（此内核树未定义该符号）
+            - **Root：KernelSU-Next v3.2.0-legacy（内核侧版本 33129）**，与你安装的 v3.2.0 管理器匹配
+              - 已在 `kernel/reboot.c` 集成 manual hook（`ksu_handle_sys_reboot`）
+              - 保留上游的 `ksu_handle_execveat` 等 hook，兼容旧的 KSU 调用
+            - **启动镜像按原版 ROM 结构打包**：`UNCOMPRESSED_IMG` 头 + 未压缩 `Image` + 4 个原版 SM8150 DTB
+              （`sm8150-v2.dtb`、`sm8150.dtb`、`sm8150p-v2.dtb`、`sm8150p.dtb`，从 crDroid 12.14 的 `boot.img` 原样提取）
+            - 关闭 DTBO overlay 构建（`CONFIG_BUILD_ARM64_DT_OVERLAY=n`），避免依赖 python2 的 `mkdtimg`；boot 分区不需要它
+
+            ## 刷入方法 / Flash
+
+            1. 刷机前备份当前 `boot`（OFOX → Backup → Boot）
+            2. 手机进入 OFOX Recovery
+            3. Install → 选择本 Release 的 `Droidspaces-cepheus-4.14-KSU-Next.zip`
+            4. **不要 wipe**，不要刷 vendor / firmware；只写 boot 分区
+            5. Reboot System
+            6. 若无法开机，恢复第 1 步备份的 boot 即可回到原系统
+
+            ## 开机后验证 / Verify
+
+            - `uname -r` 应包含 `4.14`
+            - KernelSU-Next 管理器（v3.2.0）显示版本 33129，并可授予 root
+            - Droidspaces App → Settings → Requirements → **Check Requirements**，[MUST HAVE] / [RECOMMENDED] 应为全绿
+
+            ## 注意事项 / Notes
+
+            - 4.14 内核建议搭配 **systemd ≤ 257** 的发行版（如 Debian 12、Ubuntu 24.04、Fedora ≤ 41）。
+              若要运行 systemd 258+，需自行加入 `Droidspaces/droidspaces-backports` 的 4.14 补丁。
+            - 本包只替换 boot 分区；系统、vendor、firmware 保持你现有的 crDroid 12.14 不变。
+            - 内核源码与 Droidspaces 文档：
+              https://github.com/crdroidandroid/android_kernel_xiaomi_cepheus
+              https://github.com/ravindu644/Droidspaces-OSS/blob/main/Documentation/Kernel-Configuration.md
           files: |
             artifacts/*.zip
             artifacts/SHA256SUMS.txt
