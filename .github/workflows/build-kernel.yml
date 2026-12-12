@@ -76,6 +76,12 @@ jobs:
           test -f AnyKernel3/tools/ak3-core.sh
           echo "Kernel addons ready."
 
+      - name: Integrate KernelSU-Next manual hook
+        run: |
+          set -e
+          patch -p1 --forward < patches/ksu-manual-hook.patch
+          grep -q ksu_handle_sys_reboot kernel/reboot.c
+
       - name: Install build dependencies
         run: |
           set -e
