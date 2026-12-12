@@ -20,9 +20,9 @@ supported.patchlevels=
 '; } # end properties
 
 # shell variables
-block=auto;
-is_slot_device=auto;
-ramdisk_compression=auto;
+BLOCK=auto;
+IS_SLOT_DEVICE=auto;
+RAMDISK_COMPRESSION=auto;
 
 
 ## AnyKernel methods (DO NOT CHANGE)
