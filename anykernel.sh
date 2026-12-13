@@ -33,6 +33,10 @@ RAMDISK_COMPRESSION=auto;
 ## AnyKernel install
 split_boot;
 
+# Force systemd to use cgroup v1 so Docker/runc uses the legacy devices
+# controller instead of BPF_CGROUP_DEVICE (unsupported on this 4.14 kernel).
+patch_cmdline systemd.unified_cgroup_hierarchy "systemd.unified_cgroup_hierarchy=0";
+
 mv $home/rd-new.cpio $home/ramdisk-new.cpio
 
 flash_boot;
